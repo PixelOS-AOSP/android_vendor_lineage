@@ -50,7 +50,10 @@
 #                                        modules, this defaults to empty and should only be set to
 #                                        true if no other choice.
 #
-#   USE_CCACHE                         = Enable ccache (global Android flag)
+#   CCACHE_EXEC                        = Path to a system ccache, used for the kernel
+#                                        build. USE_CCACHE is not required, so the
+#                                        kernel can use ccache alone, e.g. when the
+#                                        platform build uses RBE.
 
 include vendor/lineage/build/core/utils.mk
 
@@ -107,11 +110,10 @@ endif
 
 TARGET_KERNEL_RUST_VERSION ?= $(RUST_AOSP_PREBUILTS_VERSION)
 
-ifneq ($(USE_CCACHE),)
-    ifneq ($(CCACHE_EXEC),)
-        # Android 10+ deprecates use of a build ccache. Only system installed ones are now allowed
-        CCACHE_BIN := $(CCACHE_EXEC)
-    endif
+# Android 10+ deprecates use of a build ccache. Only system installed ones are now allowed.
+# Soong's build sandbox only mounts the ccache dir read-write when CCACHE_EXEC is set.
+ifneq ($(CCACHE_EXEC),)
+    CCACHE_BIN := $(CCACHE_EXEC)
 endif
 
 # Clear these first to prevent accidental poisoning from env
