@@ -51,6 +51,9 @@
 #                                        true if no other choice.
 #
 #   USE_CCACHE                         = Enable ccache (global Android flag)
+#   KERNEL_CCACHE_EXEC                 = Path to a system ccache to use for the kernel
+#                                        only, e.g. when the platform build uses RBE.
+#                                        Ignored when USE_CCACHE is set.
 
 include vendor/lineage/build/core/utils.mk
 
@@ -112,6 +115,8 @@ ifneq ($(USE_CCACHE),)
         # Android 10+ deprecates use of a build ccache. Only system installed ones are now allowed
         CCACHE_BIN := $(CCACHE_EXEC)
     endif
+else ifneq ($(KERNEL_CCACHE_EXEC),)
+    CCACHE_BIN := $(KERNEL_CCACHE_EXEC)
 endif
 
 # Clear these first to prevent accidental poisoning from env
