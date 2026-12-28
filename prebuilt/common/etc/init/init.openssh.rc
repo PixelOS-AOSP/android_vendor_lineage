@@ -1,3 +1,18 @@
 on post-fs-data
-    mkdir /data/ssh 0750 root shell encryption=Require
-    mkdir /data/ssh/empty 0600 root shell
+    mkdir /data/ssh 0751 root shell encryption=Require
+    mkdir /data/ssh/empty 0700 root shell
+    # Written by system_server for Settings
+    mkdir /data/ssh/keys 02771 system root
+
+# Runs only while SSH access is on in Developer options. It is off by default. The
+# property is persistent, so a server that was left on starts again after a boot.
+service sshd /product/bin/start-ssh
+    user root
+    group root
+    disabled
+
+on property:persist.sys.ssh.enabled=1
+    start sshd
+
+on property:persist.sys.ssh.enabled=0
+    stop sshd
