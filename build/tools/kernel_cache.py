@@ -36,7 +36,6 @@ MAKE_REQUIRED_PATHS = (
     'include/config/kernel.release',
 )
 MAKE_OPTIONAL_PATHS = (
-    'scripts/sign-file',
     'scripts/dtc',
     'Module.symvers',
 )
@@ -236,10 +235,9 @@ def _collect_repos_under(root: Path, max_depth: int) -> set[Path]:
     return found
 
 
-def _hash_kernel_config(config_path: Path) -> tuple[str, bool, bool]:
+def _hash_kernel_config(config_path: Path) -> tuple[str, bool]:
     h = hashlib.sha256()
     has_modules = False
-    has_module_sig = False
     with config_path.open('r', encoding='utf-8', errors='replace') as fh:
         for raw_line in fh:
             line = raw_line.strip()
@@ -250,9 +248,7 @@ def _hash_kernel_config(config_path: Path) -> tuple[str, bool, bool]:
                 h.update(b'\n')
                 if line.endswith('=m'):
                     has_modules = True
-                if line in ('CONFIG_MODULE_SIG=y', 'CONFIG_MODULE_SIG_FORMAT=y'):
-                    has_module_sig = True
-    return h.hexdigest(), has_modules, has_module_sig
+    return h.hexdigest(), has_modules
 
 
 def _normalize_make_flags(raw_flags: str, build_top: str) -> list[str]:
@@ -423,13 +419,7 @@ def _cmd_key_make(args: argparse.Namespace) -> int:
         _log(f'SKIP: {err}')
         return 1
 
-    config_sha, has_modules, has_module_sig = _hash_kernel_config(kernel_config)
-    if args.has_system_modules and has_module_sig:
-        _log(
-            'SKIP: SYSTEM_KERNEL_MODULES requires signing_key.pem '
-            '(CONFIG_MODULE_SIG / CONFIG_MODULE_SIG_FORMAT)'
-        )
-        return 1
+    config_sha, has_modules = _hash_kernel_config(kernel_config)
     clang_bin = Path(args.clang_path) / 'bin' / 'clang'
     lld_bin = Path(args.clang_path) / 'bin' / 'ld.lld'
     rc_c, clang_out = _run_capture([str(clang_bin), '--version'])
@@ -471,6 +461,9 @@ def _cmd_key_make(args: argparse.Namespace) -> int:
         'lld_version': lld_ver,
         'afdo_sha256': afdo_sha,
         'rust_version': rust_ver,
+        # These are the modules signed before the archive is stored.
+        'system_modules': sorted(set(args.system_modules.split())),
+        'auto_collect_deps': args.auto_collect_deps,
         'build_variant': args.build_variant.strip(),
         'repos': repos,
         'tools': _tool_hashes(build_top),
@@ -1100,7 +1093,8 @@ def _build_parser() -> argparse.ArgumentParser:
     p_make.add_argument('--afdo-profile', default='')
     p_make.add_argument('--rust-version', default='')
     p_make.add_argument('--build-variant', default='')
-    p_make.add_argument('--has-system-modules', action='store_true')
+    p_make.add_argument('--system-modules', default='')
+    p_make.add_argument('--auto-collect-deps', action='store_true')
 
     p_kleaf = sub.add_parser('key-kleaf')
     p_kleaf.add_argument('--build-top', required=True)

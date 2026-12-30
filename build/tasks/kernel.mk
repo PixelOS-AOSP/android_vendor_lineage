@@ -542,7 +542,8 @@ $(TARGET_PREBUILT_INT_KERNEL): $(KERNEL_CONFIG) $(DEPMOD) $(DTC) $(KERNEL_MODULE
 				--afdo-profile $(call _kcache_q,$(TARGET_KERNEL_CLANG_AUTOFDO_PROFILE)) \
 				--rust-version $(call _kcache_q,$(TARGET_KERNEL_RUST_VERSION)) \
 				--build-variant $(call _kcache_q,$(TARGET_BUILD_VARIANT)) \
-				$(if $(SYSTEM_KERNEL_MODULES),--has-system-modules)) || _kcache_key=""; \
+				--system-modules $(call _kcache_q,$(SYSTEM_KERNEL_MODULES)) \
+				$(if $(filter true,$(TARGET_AUTO_COLLECT_KERNEL_MODULE_DEPS)),--auto-collect-deps)) || _kcache_key=""; \
 			if [ -n "$$_kcache_key" ]; then \
 				_kcache_mod_flag=""; \
 				if grep -q '=m' $(KERNEL_CONFIG); then _kcache_mod_flag="--require-modules"; fi; \
@@ -575,6 +576,22 @@ $(TARGET_PREBUILT_INT_KERNEL): $(KERNEL_CONFIG) $(DEPMOD) $(DTC) $(KERNEL_MODULE
 						$$pwd; \
 						$(call $(if $(filter $(word 2,$(subst :, ,$(p))),kbuild),make-kbuild-module-target,make-external-module-target),$(word 1,$(subst :, ,$(p))),$$rpath,) || exit "$$?";  \
 						$(call $(if $(filter $(word 2,$(subst :, ,$(p))),kbuild),make-kbuild-module-target,make-external-module-target),$(word 1,$(subst :, ,$(p))),$$rpath,INSTALL_MOD_PATH=$(MODULES_INTERMEDIATES) INSTALL_MOD_STRIP=1 KERNEL_UAPI_HEADERS_DIR=$(KERNEL_OUT) modules_install)) || exit "$$?"; \
+				) \
+				$(if $(SYSTEM_KERNEL_MODULES),\
+					if grep -q 'CONFIG_MODULE_SIG_FORMAT=y' $(KERNEL_CONFIG); then \
+						echo "Signing System Kernel Modules"; \
+						kernel_modules_dir=$(MODULES_INTERMEDIATES)/lib/modules/$$(cat $(KERNEL_RELEASE)); \
+						$(if $(filter true,$(TARGET_AUTO_COLLECT_KERNEL_MODULE_DEPS)), \
+							gki_kernel_modules_deps=$$($(COLLECT_MODULE_DEPS_CMD) $$kernel_modules_dir $(SYSTEM_KERNEL_MODULES) | tr '\n' ' '); \
+						) \
+						for m in $(sort $(SYSTEM_KERNEL_MODULES)) $$gki_kernel_modules_deps; do \
+							p=$$(find $$kernel_modules_dir -type f -path "*/$$m"); \
+							if [ -z "$$p" ]; then echo "ERROR: $$m from SYSTEM_KERNEL_MODULES was not found" 1>&2; exit 1; fi; \
+							$(KERNEL_OUT)/scripts/sign-file sha1 \
+								$(KERNEL_OUT)/certs/signing_key.pem \
+								$(KERNEL_OUT)/certs/signing_key.x509 "$$p" || exit "$$?"; \
+						done; \
+					fi; \
 				) \
 			fi; \
 			if [ -n "$$_kcache_key" ]; then \
@@ -617,13 +634,6 @@ $(TARGET_PREBUILT_INT_KERNEL): $(KERNEL_CONFIG) $(DEPMOD) $(DTC) $(KERNEL_MODULE
 					if [[ ! "$(SYSTEM_KERNEL_MODULES)" =~ "$$module_name" ]]; then echo $$n; fi; \
 				done); \
 				($(call build-image-kernel-modules-lineage,$$filtered_modules,$(KERNEL_MODULES_OUT),$(KERNEL_MODULE_MOUNTPOINT)/,$(KERNEL_DEPMOD_STAGING_DIR),$(BOARD_VENDOR_KERNEL_MODULES_LOAD),,$(KERNEL_MODULES_PARTITION_FILE_LIST),$(SYSTEM_KERNEL_DEPMOD_STAGING_DIR)/lib/modules/0.0/$(SYSTEM_KERNEL_MODULE_MOUNTPOINT))) || exit "$$?"; \
-				if grep -q 'CONFIG_MODULE_SIG_FORMAT=y' $(KERNEL_CONFIG); then \
-					(for m in $$(find $(SYSTEM_KERNEL_MODULES_OUT) -type f -name "*.ko"); do \
-						$(KERNEL_OUT)/scripts/sign-file sha1 \
-						$(KERNEL_OUT)/certs/signing_key.pem \
-						$(KERNEL_OUT)/certs/signing_key.x509 "$$m"; \
-					done) || exit "$$?"; \
-				fi; \
 				,\
 				($(call build-image-kernel-modules-lineage,$$all_modules,$(KERNEL_MODULES_OUT),$(KERNEL_MODULE_MOUNTPOINT)/,$(KERNEL_DEPMOD_STAGING_DIR),$(BOARD_VENDOR_KERNEL_MODULES_LOAD),,$(KERNEL_MODULES_PARTITION_FILE_LIST),)) || exit "$$?"; \
 			) \
